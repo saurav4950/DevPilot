@@ -1,0 +1,22 @@
+﻿# Node / Next.js
+client/node_modules/
+client/.next/
+client/out/
+client/build/
+
+# Java / Maven
+backend/target/
+
+# Local secrets and environment files
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+
+# IDE and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
