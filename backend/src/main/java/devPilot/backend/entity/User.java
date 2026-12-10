@@ -9,6 +9,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -20,17 +21,18 @@ import lombok.Setter;
 @Setter
 @NoArgsConstructor
 @AllArgsConstructor
-@Table(name = "users")
+@Table(name = "users", uniqueConstraints = @UniqueConstraint(
+        name = "uk_users_auth_provider_subject", columnNames = { "auth_provider", "provider_subject" }))
 @Builder
 public class User {
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
-    @Column(name = "github_id", unique = true, nullable = false)
+    @Column(name = "github_id", unique = true)
     private Long githubId;
 
-    @Column(name = "github_username", nullable = false, length = 100)
+    @Column(name = "github_username", length = 100)
     private String githubUsername;
 
     @Column(name = "display_name", nullable = false, length = 200)
@@ -39,11 +41,20 @@ public class User {
     @Column(name = "avatar_url", length = 500)
     private String avatarUrl;
 
-    @Column(name = "access_token", nullable = false, columnDefinition = "TEXT")
+    @Column(name = "access_token", columnDefinition = "TEXT")
     private String accessToken;
 
     @Column(name = "token_scopes", length = 500)
     private String tokenScopes;
+
+    @Column(name = "email", length = 320)
+    private String email;
+
+    @Column(name = "auth_provider", length = 30)
+    private String authProvider;
+
+    @Column(name = "provider_subject", length = 255)
+    private String providerSubject;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;

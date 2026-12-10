@@ -9,4 +9,6 @@ import devPilot.backend.entity.User;
 
 public interface UserRepository extends JpaRepository<User, UUID> {
     Optional<User> findByGithubId(Long githubId);
+
+    Optional<User> findByAuthProviderAndProviderSubject(String authProvider, String providerSubject);
 }

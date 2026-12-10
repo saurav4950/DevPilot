@@ -38,6 +38,22 @@ public class UserService {
         user.setAvatarUrl(avatarUrl);
         user.setAccessToken(encryptedToken);
         user.setTokenScopes(scopes);
+        user.setEmail(attributes.get("email") != null ? String.valueOf(attributes.get("email")) : null);
+        user.setAuthProvider("github");
+        user.setProviderSubject(String.valueOf(githubId));
+        return userRepository.save(user);
+    }
+
+    @Transactional
+    public User upsertFromFederatedLogin(String provider, String subject, String email,
+            String displayName, String avatarUrl) {
+        User user = userRepository.findByAuthProviderAndProviderSubject(provider, subject)
+                .orElseGet(User::new);
+        user.setAuthProvider(provider);
+        user.setProviderSubject(subject);
+        user.setEmail(email);
+        user.setDisplayName(displayName == null || displayName.isBlank() ? email : displayName);
+        user.setAvatarUrl(avatarUrl);
         return userRepository.save(user);
     }
     @Transactional(readOnly = true)

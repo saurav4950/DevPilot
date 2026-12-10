@@ -14,8 +14,10 @@ import org.springframework.security.web.authentication.AuthenticationFailureHand
 import org.springframework.security.web.authentication.AuthenticationSuccessHandler;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.authentication.SimpleUrlAuthenticationFailureHandler;
-import org.springframework.security.web.authentication.SimpleUrlAuthenticationSuccessHandler;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
+import org.springframework.security.web.context.SecurityContextRepository;
 
+import devPilot.backend.security.FederatedOidcUserService;
 import devPilot.backend.security.GithubOAuth2UserService;
 import lombok.RequiredArgsConstructor;
 
@@ -25,6 +27,7 @@ import lombok.RequiredArgsConstructor;
 public class SecurityConfig {
 
     private final GithubOAuth2UserService gitHubOAuth2UserService;
+    private final FederatedOidcUserService federatedOidcUserService;
 
     @Bean
     SecurityFilterChain securityFilterChain(
@@ -39,6 +42,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(
                                 "/api/auth/login-url",
+                                "/api/auth/email-code/**",
                                 "/oauth2/**",
                                 "/login/oauth2/**",
                                 "/error")
@@ -50,7 +54,8 @@ public class SecurityConfig {
                         .authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
                 .oauth2Login(oauth -> oauth
                         .userInfoEndpoint(userInfo -> userInfo
-                                .userService(gitHubOAuth2UserService))
+                                .userService(gitHubOAuth2UserService)
+                                .oidcUserService(federatedOidcUserService))
                         .successHandler(oauth2SuccessHandler)
                         .failureHandler(oauth2FailureHandler))
                 .logout(logout -> logout
@@ -65,11 +70,8 @@ public class SecurityConfig {
     }
 
     @Bean
-    AuthenticationSuccessHandler oauth2SuccessHandler(
-            @Value("${app.frontend-url}") String frontendUrl) {
-        SimpleUrlAuthenticationSuccessHandler handler = new SimpleUrlAuthenticationSuccessHandler();
-        handler.setDefaultTargetUrl(frontendUrl + "/auth/callback");
-        return handler;
+    SecurityContextRepository securityContextRepository() {
+        return new HttpSessionSecurityContextRepository();
     }
 
     @Bean
