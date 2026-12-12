@@ -116,6 +116,13 @@ const LoginContent = () => {
               <GitHubIcon className="size-5" />
               Continue with GitHub
             </a>
+
+            <p className="pt-2 text-center text-sm text-muted-foreground">
+              New to DevPilot?{" "}
+              <Link className="font-medium text-foreground underline underline-offset-4" href="/signup">
+                Create an account
+              </Link>
+            </p>
           </CardContent>
         </Card>
       </main>
