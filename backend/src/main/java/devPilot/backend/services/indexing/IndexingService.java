@@ -1,6 +1,5 @@
 package devPilot.backend.services.indexing;
 
-import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -20,6 +19,7 @@ import devPilot.backend.entity.User;
 import devPilot.backend.repository.RepositoryRepository;
 import devPilot.backend.services.RepoService;
 import devPilot.backend.services.UserService;
+import devPilot.backend.services.ai.RagSettings;
 import devPilot.backend.services.github.GitHubRateLimiter;
 import devPilot.backend.services.github.GithubApiClient;
 import lombok.RequiredArgsConstructor;
@@ -29,8 +29,6 @@ import lombok.RequiredArgsConstructor;
 public class IndexingService {
 
     private static final int MAX_FILE_SIZE_BYTES = 500_000;
-    private static final int MAX_CHUNK_CHARS = 6_000;
-    private static final int CHUNK_OVERLAP_CHARS = 500;
     private static final int MAX_FILES_PER_REPOSITORY = 2_000;
 
     private final RepoService repoService;
@@ -38,6 +36,8 @@ public class IndexingService {
     private final UserService userService;
     private final GithubApiClient githubApiClient;
     private final GitHubRateLimiter rateLimiter;
+    private final CodeFileFilter codeFileFilter;
+    private final CodeChunker codeChunker;
     private final VectorStore vectorStore;
 
     public Repository startIndexing(UUID repositoryId, UUID userId) {
@@ -55,7 +55,7 @@ public class IndexingService {
         return repositoryRepository.save(repository);
     }
 
-    @Async
+    @Async("indexingExecutor")
     public void indexAsync(UUID repositoryId, UUID userId) {
         try {
             Repository repository = repoService.requireOwned(repositoryId, userId);
@@ -76,7 +76,7 @@ public class IndexingService {
             repositoryRepository.save(repository);
 
             vectorStore.delete(new FilterExpressionBuilder()
-                    .eq("repositoryId", repositoryId.toString())
+                    .eq(RagSettings.METADATA_REPO_ID, repositoryId.toString())
                     .build());
 
             int processed = 0;
@@ -87,7 +87,7 @@ public class IndexingService {
                 String content = githubApiClient.getFileContent(
                         accessToken, repository.getOwner(), repository.getName(), path);
                 if (content != null && !content.isBlank()) {
-                    List<Document> documents = createDocuments(repository, path, content);
+                    List<Document> documents = codeChunker.chunkFile(repositoryId.toString(), path, content);
                     if (!documents.isEmpty()) {
                         vectorStore.add(documents);
                         chunkCount += documents.size();
@@ -126,7 +126,7 @@ public class IndexingService {
 
             String path = String.valueOf(map.get("path"));
             long size = map.get("size") instanceof Number number ? number.longValue() : 0;
-            if (size <= 0 || size > MAX_FILE_SIZE_BYTES || isBinaryPath(path)) {
+            if (!codeFileFilter.isEligible(path, size, MAX_FILE_SIZE_BYTES)) {
                 continue;
             }
 
@@ -135,59 +135,6 @@ public class IndexingService {
             files.add(file);
         }
         return files;
-    }
-
-    private boolean isBinaryPath(String path) {
-        String lower = path.toLowerCase();
-        return lower.endsWith(".png") || lower.endsWith(".jpg") || lower.endsWith(".jpeg")
-                || lower.endsWith(".gif") || lower.endsWith(".webp") || lower.endsWith(".ico")
-                || lower.endsWith(".pdf") || lower.endsWith(".zip") || lower.endsWith(".jar")
-                || lower.endsWith(".war") || lower.endsWith(".class") || lower.endsWith(".exe")
-                || lower.endsWith(".dll") || lower.endsWith(".mp3") || lower.endsWith(".mp4")
-                || lower.endsWith(".woff") || lower.endsWith(".woff2") || lower.endsWith(".ttf");
-    }
-
-    private List<Document> createDocuments(Repository repository, String path, String content) {
-        List<Document> documents = new ArrayList<>();
-        int start = 0;
-        int chunkNumber = 0;
-        while (start < content.length()) {
-            int end = Math.min(start + MAX_CHUNK_CHARS, content.length());
-            String chunk = content.substring(start, end).trim();
-            if (!chunk.isEmpty()) {
-                int startLine = 1 + countNewlines(content, 0, start);
-                int endLine = startLine + countNewlines(content, start, end);
-                Map<String, Object> metadata = new HashMap<>();
-                metadata.put("repositoryId", repository.getId().toString());
-                metadata.put("githubRepoId", repository.getGithubRepoId());
-                metadata.put("repository", repository.getFullName());
-                metadata.put("filePath", path);
-                metadata.put("startLine", startLine);
-                metadata.put("endLine", endLine);
-
-                String documentId = UUID.nameUUIDFromBytes(
-                        (repository.getId() + ":" + path + ":" + chunkNumber++)
-                                .getBytes(StandardCharsets.UTF_8))
-                        .toString();
-                documents.add(new Document(documentId, chunk, metadata));
-            }
-
-            if (end == content.length()) {
-                break;
-            }
-            start = Math.max(start + 1, end - CHUNK_OVERLAP_CHARS);
-        }
-        return documents;
-    }
-
-    private int countNewlines(String content, int start, int end) {
-        int count = 0;
-        for (int i = start; i < end; i++) {
-            if (content.charAt(i) == '\n') {
-                count++;
-            }
-        }
-        return count;
     }
 
     private void markFailed(UUID repositoryId, UUID userId, Exception exception) {
