@@ -3,6 +3,7 @@ package devPilot.backend.controllers;
 import java.util.List;
 import java.util.UUID;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -28,7 +29,7 @@ public class RepoController {
 
     private final CurrentUser currentUser;
     private final RepoService repoService;
-    private final IndexingService indexingService;
+    private final ObjectProvider<IndexingService> indexingServiceProvider;
 
     @GetMapping
     public List<RepositoryResponse> list(
@@ -49,6 +50,11 @@ public class RepoController {
     @PostMapping("/{id}/index")
     public ResponseEntity<RepositoryResponse> index(@PathVariable UUID id) {
         UUID userId = currentUser.require().getId();
+        IndexingService indexingService = indexingServiceProvider.getIfAvailable();
+        if (indexingService == null) {
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();
+        }
+
         Repository existing = repoService.requireOwned(id, userId);
         if (existing.getIndexStatus() == IndexStatus.INDEXING) {
             return ResponseEntity.accepted().body(repoService.toResponse(existing));

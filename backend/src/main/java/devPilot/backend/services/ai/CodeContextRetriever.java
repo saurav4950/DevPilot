@@ -9,9 +9,11 @@ import org.springframework.ai.document.Document;
 import org.springframework.ai.vectorstore.SearchRequest;
 import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.ai.vectorstore.filter.FilterExpressionBuilder;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import lombok.RequiredArgsConstructor;
 
 @Service
+@ConditionalOnProperty(name = "spring.ai.vectorstore.type", havingValue = "pgvector")
 @RequiredArgsConstructor
 public class CodeContextRetriever {
     private static final String NO_MATCHES = "(no matching code chunks found)";
