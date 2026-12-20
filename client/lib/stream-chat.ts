@@ -11,7 +11,8 @@ type StreamChatHandlers = {
 type StreamEvent =
   | { type: "user-message"; message: ChatMessage }
   | { type: "token"; token: string }
-  | { type: "assistant-message"; message: ChatMessage };
+  | { type: "assistant-message"; message: ChatMessage }
+  | { type: "error"; message: string };
 
 export async function streamChatMessage(
   sessionId: string,
@@ -62,6 +63,8 @@ export async function streamChatMessage(
     else if (event.type === "token") handlers.onToken(event.token);
     else if (event.type === "assistant-message") {
       handlers.onAssistantMessage(event.message);
+    } else if (event.type === "error") {
+      throw new Error(event.message);
     }
   };
 
